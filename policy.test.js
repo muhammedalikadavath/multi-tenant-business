@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {can,sameTenant,mayAccess,mayUpdateTask,permissions} from '../src/policy.js';
+const A='10000000-0000-4000-8000-000000000001', B='20000000-0000-4000-8000-000000000002';
+const actor={id:'staff-1',tenant_id:A,role:'staff'};
+test('four distinct platform/business roles exist',()=>assert.deepEqual(Object.keys(permissions).sort(),['manager','platform_admin','staff','tenant_admin']));
+test('platform administrator cannot read tenant customers',()=>assert.equal(can('platform_admin','customers.read'),false));
+test('staff cannot create users or customers',()=>{assert.equal(can('staff','users.create'),false);assert.equal(can('staff','customers.create'),false)});
+test('tenant administrators have company-scoped operations',()=>assert.equal(can('tenant_admin','customers.delete'),true));
+test('tenant matching uses verified IDs',()=>{assert.equal(sameTenant(A,A),true);assert.equal(sameTenant(A,B),false);assert.equal(sameTenant(null,A),false)});
+test('cross-tenant access is rejected despite role permission',()=>assert.equal(mayAccess({...actor,role:'tenant_admin'},{tenant_id:B},'customers.read'),false));
+test('same-tenant authorised access is permitted',()=>assert.equal(mayAccess({...actor,role:'manager'},{tenant_id:A},'customers.read'),true));
+test('staff update only their assigned tenant task',()=>{assert.equal(mayUpdateTask(actor,{tenant_id:A,assignee_id:'staff-1'}),true);assert.equal(mayUpdateTask(actor,{tenant_id:A,assignee_id:'staff-2'}),false);assert.equal(mayUpdateTask(actor,{tenant_id:B,assignee_id:'staff-1'}),false)});
+test('unrecognised permission and role deny by default',()=>{assert.equal(can('hacker','tasks.read'),false);assert.equal(can('staff','platform.tenants.create'),false)});
